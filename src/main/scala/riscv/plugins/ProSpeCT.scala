@@ -31,7 +31,8 @@ class ProSpeCT extends Plugin[DynamicPipeline] with ProSpeCTService {
     // every instruction is unsafe unless whitelisted
     pipeline.service[DecoderService].configure { decoderConfig =>
       decoderConfig.addDefault(ProSpeCTData.UNSAFE, True)
-      for (op <- InstructionClass.safe(pipeline.config)) {
+      val hasMul = pipeline.getImplementedExtensions.contains(Extension('M'))
+      for (op <- InstructionClass.safe(hasMul)(pipeline.config)) {
         decoderConfig.addDecoding(op, Map(ProSpeCTData.UNSAFE -> False))
       }
     }
