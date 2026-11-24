@@ -216,9 +216,9 @@ object TrapCause {
 }
 
 /** Instructions that cannot leak their operands through a side channel: integer operations with
-  * operand-independent timing, no memory access and no effect on control flow. ProSpeCT may
-  * execute these speculatively on secret operands. This covers every Zkt (data-independent
-  * execution latency) instruction that Proteus implements.
+  * operand-independent timing, no memory access and no effect on control flow. ProSpeCT may execute
+  * these speculatively on secret operands. This covers every Zkt (data-independent execution
+  * latency) instruction that Proteus implements.
   */
 object InstructionClass {
   private val safeBase = {
