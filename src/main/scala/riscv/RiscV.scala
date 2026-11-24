@@ -214,3 +214,58 @@ object TrapCause {
   case class LoadPageFault(address: UInt) extends ExceptionCause(13, address)
   case class StorePageFault(address: UInt) extends ExceptionCause(15, address)
 }
+
+/** Instructions that cannot leak their operands through a side channel: integer operations with
+  * operand-independent timing, no memory access and no effect on control flow. ProSpeCT may execute
+  * these speculatively on secret operands. This covers every Zkt (data-independent execution
+  * latency) instruction that Proteus implements.
+  */
+object InstructionClass {
+  private val safeBase = {
+    import Opcodes._
+    Seq(
+      ADD,
+      SUB,
+      SLT,
+      SLTU,
+      XOR,
+      OR,
+      AND,
+      ADDI,
+      SLTI,
+      SLTIU,
+      XORI,
+      ORI,
+      ANDI,
+      SLL,
+      SRL,
+      SRA,
+      LUI,
+      AUIPC,
+      CZEROEQZ,
+      CZERONEZ
+    )
+  }
+
+  private val safe32 = {
+    import Opcodes._
+    Seq(SLLI, SRLI, SRAI)
+  }
+
+  private val safe64 = {
+    import Opcodes64._
+    Seq(SLLI, SRLI, SRAI, ADDW, SUBW, ADDIW, SLLW, SRLW, SRAW, SLLIW, SRLIW, SRAIW)
+  }
+
+  // the MulDiv multiplier takes a fixed number of cycles; division is excluded (early exit on 0)
+  private val safeMul = {
+    import Opcodes._
+    Seq(MUL, MULH, MULHSU, MULHU)
+  }
+
+  def safe(hasMul: Boolean)(implicit config: Config): Seq[MaskedLiteral] = {
+    val is64 = config.isa.xlen == 64
+    val mul = if (!hasMul) Seq() else if (is64) safeMul :+ Opcodes64.MULW else safeMul
+    safeBase ++ (if (is64) safe64 else safe32) ++ mul
+  }
+}
