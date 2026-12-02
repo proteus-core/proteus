@@ -511,7 +511,7 @@ class ReservationStation(
       // not only when the instruction is the oldest.
       // The state check is required: in the cycle a new instruction arrives, the registers still
       // hold the previous instruction's values, and acting on them would drop the new
-      // instruction's ProSpeCT block.      
+      // instruction's ProSpeCT block.
       if (pipeline.hasService[ProSpeCTService]) {
         when(
           state === State.WAITING_FOR_ARGS && meta.priorBranch.valid &&
