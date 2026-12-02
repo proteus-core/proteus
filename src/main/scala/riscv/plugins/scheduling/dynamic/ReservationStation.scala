@@ -505,6 +505,25 @@ class ReservationStation(
       when(robEntryIndex === rob.oldestIndex && state === State.WAITING_FOR_ARGS) {
         stateNext := State.EXECUTING
       }
+      // A branch on an SSB-speculative operand keeps CF_SPECULATIVE and sends no second message
+      // on the CDB, so an instruction waiting on that branch stalls.
+      // Release the waiting instruction once the branch it depends on has retired,
+      // not only when the instruction is the oldest.
+      // The state check is required: in the cycle a new instruction arrives, the registers still
+      // hold the previous instruction's values, and acting on them would drop the new
+      // instruction's ProSpeCT block.      
+      if (pipeline.hasService[ProSpeCTService]) {
+        when(
+          state === State.WAITING_FOR_ARGS && meta.priorBranch.valid &&
+            rob.relativeIndexForAbsolute(meta.priorBranch.payload) >=
+            rob.relativeIndexForAbsolute(robEntryIndex)
+        ) {
+          meta.priorBranch.setIdle()
+          when(!meta.rs1.priorInstruction.valid && !meta.rs2.priorInstruction.valid) {
+            stateNext := State.EXECUTING
+          }
+        }
+      }
     }
   }
 
