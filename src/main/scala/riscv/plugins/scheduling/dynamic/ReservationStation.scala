@@ -1,7 +1,6 @@
 package riscv.plugins.scheduling.dynamic
 
 import riscv._
-import riscv.plugins.ProSpeCTData
 import spinal.core._
 import spinal.lib._
 
@@ -525,7 +524,13 @@ class ReservationStation(
 
     robEntryIndex := robIndex
     if (pipeline.hasService[ProSpeCTService]) {
-      instructionUnsafeNext := issueStage.output(ProSpeCTData.UNSAFE)
+      // with Zkt, only instructions that are not data-independent are unsafe
+      // without zkt, all instructions are unsafe
+      val unsafe = pipeline.serviceOption[ZktService] match {
+        case Some(zkt) => !zkt.isDataIndependent(issueStage)
+        case None => True
+      }
+      instructionUnsafeNext := unsafe
     }
 
     stateNext := State.EXECUTING

@@ -94,12 +94,17 @@ object Opcodes64 {
   val REMUW = M"0000001----------111-----0111011"
 }
 
-case class Extension(char: Char) {
-  assert(char >= 'A' && char <= 'Z')
+/** A single-letter extension (e.g. M, which has a bit in misa) or a multi-letter extension starting
+  * with Z, S or X (e.g. Zkt, which has no misa bit)
+  */
+case class Extension(name: String) {
+  assert(name.matches("[A-Z]|[ZSX][a-z0-9]+"), s"invalid extension name: $name")
 }
 
 object Extension {
-  def apply(baseIsa: BaseIsa): Extension = new Extension(baseIsa match {
+  def apply(char: Char): Extension = Extension(char.toString)
+
+  def apply(baseIsa: BaseIsa): Extension = Extension(baseIsa match {
     case BaseIsa.RV32E => 'E'
     case _ => 'I'
   })
