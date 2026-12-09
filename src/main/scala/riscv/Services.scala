@@ -609,3 +609,8 @@ trait DeclassificationCheckerService {}
 trait FenceService {
   def isFence(stage: Stage): Bool
 }
+
+/** Zkt: instructions whose execution latency does not depend on their operands */
+trait ZktService {
+  def isDataIndependent(stage: Stage): Bool
+}

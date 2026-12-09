@@ -16,8 +16,9 @@ private class Misa(pipeline: Pipeline) extends Csr {
   val mxl = U(mxlVal, 2 bits)
   val extensions = U(0, 26 bits)
 
-  for (extension <- pipeline.getImplementedExtensions) {
-    extensions(extension.char - 'A') := True
+  // only single-letter extensions have a misa bit
+  for (extension <- pipeline.getImplementedExtensions if extension.name.length == 1) {
+    extensions(extension.name(0) - 'A') := True
   }
 
   val filling = U(0, xlen - 28 bits)
