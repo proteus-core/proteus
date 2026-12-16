@@ -303,7 +303,13 @@ class ArrayOfPointersDmp(
     }
   }
 
-  override def notifyLoadResponse(address: UInt, pc: UInt, data: UInt, cacheHit: Boolean, tag: UInt): Unit = {
+  override def notifyLoadResponse(
+      address: UInt,
+      pc: UInt,
+      data: UInt,
+      cacheHit: Boolean,
+      tag: UInt
+  ): Unit = {
     isReceivingLoadResponse := True
     responseAddress := address
     responsePc := pc

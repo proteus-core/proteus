@@ -111,7 +111,13 @@ class PointerChasingDmp(
 
   override def notifyLoadRequest(address: UInt, pc: UInt): Unit = {}
 
-  override def notifyLoadResponse(address: UInt, pc: UInt, data: UInt, cacheHit: Boolean, tag: UInt): Unit = {
+  override def notifyLoadResponse(
+      address: UInt,
+      pc: UInt,
+      data: UInt,
+      cacheHit: Boolean,
+      tag: UInt
+  ): Unit = {
     if (!cacheHit) {
       updateState(address, data, U(0, depthBits bits))
     }

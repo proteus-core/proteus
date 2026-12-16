@@ -202,7 +202,12 @@ class Cache(
           when(secDmpCondition && selectivePrefetcherDisablingCondition) {
             when(!forwardResult) {
               // inform prefetcher of prefetch response
-              pref.notifyPrefetchResponse(address, external.rsp.rdata, external.rsp.id, external.rsp.ruser)
+              pref.notifyPrefetchResponse(
+                address,
+                external.rsp.rdata,
+                external.rsp.id,
+                external.rsp.ruser
+              )
             } elsewhen (internalRspBuffer.ready) {
               // inform prefetcher of load response
               pref.notifyLoadResponse(
@@ -214,7 +219,7 @@ class Cache(
                 outstandingLoads(external.rsp.id).internalForwarding(entryIdx).pc,
                 external.rsp.rdata,
                 cacheHit = false,
-              external.rsp.ruser
+                external.rsp.ruser
               )
             }
           }
@@ -279,7 +284,7 @@ class Cache(
                     internal.cmd.pc,
                     cacheLine.value,
                     cacheHit = true,
-                  cacheLine.tags
+                    cacheLine.tags
                   )
                 }
               }
@@ -333,7 +338,7 @@ class Cache(
                 returningCachePc,
                 rspBuffer.rdata,
                 cacheHit = true,
-              rspBuffer.ruser
+                rspBuffer.ruser
               )
             }
           }
