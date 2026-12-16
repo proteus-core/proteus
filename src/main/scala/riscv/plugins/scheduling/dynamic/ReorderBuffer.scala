@@ -68,13 +68,16 @@ class ReorderBuffer(
   private val flushCounter = Reg(UInt(config.isa.xlen bits)).init(0)
   private val softFlushCounter = Reg(UInt(config.isa.xlen bits)).init(0)
 
-  private val fenceDetectedNext = Bool()
-  private val fenceDetected = RegNext(fenceDetectedNext).init(False)
+  private val fenceDetectedNext = if (pipeline.hasService[FenceService]) Bool() else null
+  private val fenceDetected =
+    if (pipeline.hasService[FenceService]) RegNext(fenceDetectedNext).init(False) else null
 
   private val csrDetectedNext = Bool()
   private val csrDetected = RegNext(csrDetectedNext).init(False)
 
-  val isAvailable = (!isFull || willRetire) && !fenceDetectedNext && !csrDetectedNext
+  val isAvailable =
+    (!isFull || willRetire) && (if (pipeline.hasService[FenceService]) !fenceDetectedNext
+                                else True) && !csrDetectedNext
 
   val lastSpeculativeCFInstruction = Reg(Flow(UInt(indexBits)))
 
@@ -167,7 +170,9 @@ class ReorderBuffer(
     newestIndex.clear()
     isFull := False
     lastSpeculativeCFInstruction.setIdle()
-    fenceDetected := False
+    if (pipeline.hasService[FenceService]) {
+      fenceDetected := False
+    }
     csrDetected := False
     softResetTrigger.setIdle()
     for (nth <- 0 until capacity) {
@@ -180,7 +185,9 @@ class ReorderBuffer(
     // prevent flushes caused by transient instructions
     when(!robEntries(lastCorrectId).invalidated && !hardResetThisCycle && !softResetTrigger.valid) {
       // this is fine, because fences are always the last instruction in the ROB (cannot insert anything else while it's present)
-      fenceDetected := False
+      if (pipeline.hasService[FenceService]) {
+        fenceDetected := False
+      }
 
       softResetThisCycle := True
       softResetTrigger.push(lastCorrectId)
@@ -293,8 +300,10 @@ class ReorderBuffer(
     lsuService.operationOfBundle(pushedEntry.registerMap) := lsuService.operationOutput(issueStage)
     lsuService.addressValidOfBundle(pushedEntry.registerMap) := False
 
-    when(pipeline.service[FenceService].isFence(issueStage)) {
-      fenceDetected := True
+    pipeline.serviceOption[FenceService] foreach { fenceService =>
+      when(fenceService.isFence(issueStage)) {
+        fenceDetected := True
+      }
     }
 
     when(pipeline.service[CsrService].isCsrInstruction(pushedEntry.registerMap)) {
@@ -723,7 +732,9 @@ class ReorderBuffer(
 
   def build(): Unit = {
     isFullNext := isFull
-    fenceDetectedNext := fenceDetected
+    if (pipeline.hasService[FenceService]) {
+      fenceDetectedNext := fenceDetected
+    }
     csrDetectedNext := csrDetected
     val oldestEntry = robEntries(oldestIndex.value)
     val updatedOldestIndex = UInt(indexBits)
@@ -734,8 +745,10 @@ class ReorderBuffer(
     ret.arbitration.isValid := False
     ret.arbitration.isStalled := False
 
-    when(pipeline.service[FenceService].isFence(ret)) {
-      fenceDetectedNext := False
+    pipeline.serviceOption[FenceService] foreach { fenceService =>
+      when(fenceService.isFence(ret)) {
+        fenceDetectedNext := False
+      }
     }
 
     when(pipeline.service[CsrService].isCsrInstruction(oldestEntry.registerMap)) {
