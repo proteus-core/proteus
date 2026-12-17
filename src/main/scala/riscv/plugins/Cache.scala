@@ -11,7 +11,10 @@ class Cache(
     prefetcher: Option[PrefetchService] = None,
     maxPrefetches: Int = 1,
     cacheable: (UInt => Bool) = (_ => True),
-    delay: Int = 0
+    delay: Int = 0,
+    enableMemoryTags: Boolean = true,
+    enableSilentStoreElimination: Boolean = false,
+    enableSilentStoreDefence: Boolean = false
 )(implicit config: Config)
     extends Plugin[Pipeline] {
   private val byteIndexBits = log2Up(config.isa.xlen / 8)
@@ -23,6 +26,7 @@ class Cache(
     val value: UInt = UInt(config.memBusWidth bits)
     val age: UInt = UInt(log2Up(ways) bits)
     val valid: Bool = Bool()
+    val tags: UInt = if (config.memoryTagger) UInt(config.tagBusWidth bits) else null
   }
 
   private def getSetIndex(address: UInt): UInt = {
@@ -39,6 +43,7 @@ class Cache(
   }
 
   private def connect(_s: Stage, internal: MemBus, external: MemBus): Unit = {
+    val memoryTagger = pipeline.hasService[MemoryTaggerService]
     val cacheArea = pipeline plug new Area {
       private val idWidth = external.config.idWidth
       private val maxId = UInt(idWidth bits).maxValue.intValue()
@@ -143,6 +148,7 @@ class Cache(
         internalRspBuffer.valid := True
 
         internalRspBuffer.rdata := external.rsp.rdata
+        if (memoryTagger && enableMemoryTags) internalRspBuffer.ruser := external.rsp.ruser
         internalRspBuffer.id := internalForwardingEntry.internalId
         when(internalRspBuffer.ready) {
           // set the bit to 0 once it has been forwarded
@@ -169,6 +175,7 @@ class Cache(
           cache(setIndex)(way).tag := tag
           cache(setIndex)(way).value := external.rsp.rdata
           cache(setIndex)(way).age := U(0).resized
+          if (memoryTagger && enableMemoryTags) cache(setIndex)(way).tags := external.rsp.ruser
           increaseAgesUpTo(setIndex, ways - 1)
         }
         external.rsp.ready := True
@@ -195,7 +202,12 @@ class Cache(
           when(secDmpCondition && selectivePrefetcherDisablingCondition) {
             when(!forwardResult) {
               // inform prefetcher of prefetch response
-              pref.notifyPrefetchResponse(address, external.rsp.rdata, external.rsp.id)
+              pref.notifyPrefetchResponse(
+                address,
+                external.rsp.rdata,
+                external.rsp.id,
+                external.rsp.ruser
+              )
             } elsewhen (internalRspBuffer.ready) {
               // inform prefetcher of load response
               pref.notifyLoadResponse(
@@ -206,7 +218,8 @@ class Cache(
                   .addressOffset).asUInt,
                 outstandingLoads(external.rsp.id).internalForwarding(entryIdx).pc,
                 external.rsp.rdata,
-                cacheHit = false
+                cacheHit = false,
+                external.rsp.ruser
               )
             }
           }
@@ -235,10 +248,12 @@ class Cache(
           internal.cmd.ready := True
           rspBuffer.id := internal.cmd.id
           rspBuffer.rdata := cacheLine.value
+          if (memoryTagger && enableMemoryTags) rspBuffer.ruser := cacheLine.tags
           when(!sendingRsp) {
             internalRspBuffer.valid := True
             internalRspBuffer.id := internal.cmd.id
             internalRspBuffer.rdata := cacheLine.value
+            if (memoryTagger && enableMemoryTags) internalRspBuffer.ruser := cacheLine.tags
             when(!internalRspBuffer.ready) {
               returningCache := True
               returningCacheAddress := address
@@ -268,7 +283,8 @@ class Cache(
                     address,
                     internal.cmd.pc,
                     cacheLine.value,
-                    cacheHit = true
+                    cacheHit = true,
+                    cacheLine.tags
                   )
                 }
               }
@@ -321,7 +337,8 @@ class Cache(
                 returningCacheAddress,
                 returningCachePc,
                 rspBuffer.rdata,
-                cacheHit = true
+                cacheHit = true,
+                rspBuffer.ruser
               )
             }
           }
@@ -346,6 +363,7 @@ class Cache(
             external.cmd.write := internal.cmd.write
             external.cmd.wdata := internal.cmd.wdata
             external.cmd.wmask := internal.cmd.wmask
+            if (memoryTagger && enableMemoryTags) external.cmd.wuser := internal.cmd.wuser
 
             when(!internal.cmd.write) {
               outstandingLoads(externalId).address := internal.cmd.address
@@ -591,11 +609,34 @@ class Cache(
 
         if (internal.config.readWrite) {
           when(internal.cmd.write) {
+            val performWrite = Bool()
+            performWrite := True
+
             storeInCycle := True
             // write command: invalidates line and forwards to external bus
             for (i <- 0 until ways) {
               when(cache(indexBits)(i).tag === tagBits) {
-                cache(indexBits)(i).valid := False
+                val bitMask = Utils.byteMaskToBitMask(internal.cmd.wmask).asUInt
+                val isSilent =
+                  if (enableSilentStoreElimination)
+                    ((internal.cmd.wdata & bitMask) === (cache(indexBits)(
+                      i
+                    ).value & bitMask)) && cache(indexBits)(i).valid
+                  else False
+                val isTainted = Bool()
+                if (config.memoryTagger && enableMemoryTags && enableSilentStoreDefence) {
+                  val userMask =
+                    internal.cmd.wmask.subdivideIn(config.tagGranularity / 8 bits).map(_.orR).asBits
+                  val tag = cache(indexBits)(i).tags.asBits & userMask
+                  isTainted := internal.cmd.wuser.orR || tag.orR
+                } else {
+                  isTainted := False
+                }
+                performWrite := !isSilent || isTainted
+
+                when(performWrite) {
+                  cache(indexBits)(i).valid := False
+                }
                 cache(indexBits)(i).age := ways - 1
                 decreaseAgesUntil(indexBits, cache(indexBits)(i).age)
               }
@@ -611,7 +652,11 @@ class Cache(
               }
             }
 
-            initiateCmdForwarding()
+            when(performWrite) {
+              initiateCmdForwarding()
+            } otherwise {
+              internal.cmd.ready := True
+            }
             // if currently forwarding a cmd, we do not ack it, it will stay on the bus for the next cycle
           } otherwise {
             getResult(internal.cmd.address)

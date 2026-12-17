@@ -551,7 +551,13 @@ class IndirectArrayPatternDmp(
     }
   }
 
-  override def notifyLoadResponse(address: UInt, pc: UInt, data: UInt, cacheHit: Boolean): Unit = {
+  override def notifyLoadResponse(
+      address: UInt,
+      pc: UInt,
+      data: UInt,
+      cacheHit: Boolean,
+      tag: UInt
+  ): Unit = {
     isReceivingLoadResponse := True
     if (cacheHit) {
       isResponseCacheMiss := False
@@ -563,7 +569,7 @@ class IndirectArrayPatternDmp(
     responseData := data
   }
 
-  override def notifyPrefetchResponse(address: UInt, data: UInt, id: UInt): Unit = {
+  override def notifyPrefetchResponse(address: UInt, data: UInt, id: UInt, tag: UInt): Unit = {
     // dmp analyzes the address => leak
     noninterferenceSignal4 := address.asBits
 

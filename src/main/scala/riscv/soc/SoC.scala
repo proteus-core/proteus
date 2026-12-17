@@ -33,10 +33,17 @@ class SoC[C <: Config](
 
     val axi = ramType match {
       case RamType.ExternalAxi4(size) =>
-        val axiConfig = Axi4SharedOnChipRam.getAxiConfig(
+        val axiConfig = Axi4Config(
+          addressWidth = log2Up(size),
           dataWidth = config.memBusWidth,
-          byteCount = size,
-          idWidth = 4
+          idWidth = 4,
+          rUserWidth = config.tagBusWidth,
+          wUserWidth = config.tagBusWidth,
+          useLock = false,
+          useRegion = false,
+          useCache = false,
+          useProt = false,
+          useQos = false
         )
 
         master(Axi4Shared(axiConfig))

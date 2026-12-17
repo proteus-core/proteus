@@ -329,7 +329,8 @@ object createDynamicPipeline {
           new Interrupts(pipeline.retirementStage),
           new Timers
         ) ++
-        conf.extraPlugins.map(extraPlugin => extraPlugin.create(pipeline.rsStages.toSet))
+        conf.extraPlugins.map(extraPlugin => extraPlugin.create(pipeline.rsStages.toSet)) ++
+        (if (conf.memoryTagger) Seq(new MemoryTagger()) else Seq())
     )
 
     if (build) {

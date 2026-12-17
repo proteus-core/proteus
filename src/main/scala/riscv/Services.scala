@@ -159,6 +159,9 @@ trait LsuAddressTranslator {
 }
 
 trait LsuService {
+  def loadStages: Seq[Stage]
+  def storeStage: Stage
+
   def setAddressTranslator(translator: LsuAddressTranslator): Unit
 
   /** Add a custom store instruction.
@@ -333,12 +336,12 @@ trait PrefetchService {
   /** Inform the prefetcher of a load response returning from the cache (cacheHit is true) or from a
     * lower level in the memory hierarchy (cacheHit is false)
     */
-  def notifyLoadResponse(address: UInt, pc: UInt, data: UInt, cacheHit: Boolean): Unit
+  def notifyLoadResponse(address: UInt, pc: UInt, data: UInt, cacheHit: Boolean, tag: UInt): Unit
 
   /** Inform the prefetcher of a cache fill from a prefetch request returning from a lower level in
     * the memory hierarchy, associated with the given id
     */
-  def notifyPrefetchResponse(address: UInt, data: UInt, id: UInt): Unit
+  def notifyPrefetchResponse(address: UInt, data: UInt, id: UInt, tag: UInt): Unit
 
   /** Check if the prefetcher has a prefetch target ready
     */
@@ -609,6 +612,12 @@ trait DeclassificationCheckerService {}
 trait FenceService {
   def isFence(stage: Stage): Bool
 }
+
+trait MemoryTaggerService {
+  def busTag: PipelineData[UInt]
+}
+
+trait SecretRegionService {}
 
 /** Zkt: instructions whose execution latency does not depend on their operands */
 trait ZktService {

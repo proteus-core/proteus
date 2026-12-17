@@ -26,9 +26,15 @@ class SequentialInstructionPrefetcher(implicit config: Config)
     }
   }
 
-  override def notifyLoadResponse(address: UInt, pc: UInt, data: UInt, cacheHit: Boolean): Unit = {}
+  override def notifyLoadResponse(
+      address: UInt,
+      pc: UInt,
+      data: UInt,
+      cacheHit: Boolean,
+      tag: UInt
+  ): Unit = {}
 
-  override def notifyPrefetchResponse(address: UInt, data: UInt, id: UInt): Unit = {}
+  override def notifyPrefetchResponse(address: UInt, data: UInt, id: UInt, tag: UInt): Unit = {}
 
   override def getNextPrefetchTarget(id: UInt): UInt = {
     hasNewTarget := False

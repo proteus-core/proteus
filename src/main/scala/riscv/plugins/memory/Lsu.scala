@@ -3,8 +3,11 @@ package riscv.plugins.memory
 import riscv._
 import spinal.core._
 
-class Lsu(addressStages: Set[Stage], loadStages: Seq[Stage], storeStage: Stage)
-    extends Plugin[Pipeline]
+class Lsu(
+    addressStages: Set[Stage],
+    override val loadStages: Seq[Stage],
+    override val storeStage: Stage
+) extends Plugin[Pipeline]
     with LsuService {
   private var addressTranslator = new LsuAddressTranslator {
     override def translate(
@@ -384,6 +387,10 @@ class Lsu(addressStages: Set[Stage], loadStages: Seq[Stage], storeStage: Stage)
               )
               valid := tpl._1
               fullValue := tpl._2
+              val taggingService = pipeline.serviceOption[MemoryTaggerService]
+              taggingService.foreach { service =>
+                loadStage.output(service.busTag) := tpl._3.resized
+              }
             }
             when(valid) {
               loadActive := False
@@ -551,13 +558,27 @@ class Lsu(addressStages: Set[Stage], loadStages: Seq[Stage], storeStage: Stage)
           // Position the data within the cache line
           val cacheLine = data << (busAddress(addressOffset downto 0) << 3)
 
-          val accepted =
-            dbusCtrl.write(
+          val accepted = Bool()
+          if (config.memoryTagger) {
+            pipeline.serviceOption[PipelineTaintService] foreach { tracking =>
+              val tag = tracking.tainted(storeStage)
+              accepted := dbusCtrl.write(
+                busAddress,
+                if (storeDBus.config.includePcWire) value(pipeline.data.PC) else null,
+                cacheLine.resized,
+                mask,
+                tag
+              )
+            }
+          } else {
+            accepted := dbusCtrl.write(
               busAddress,
               if (storeDBus.config.includePcWire) value(pipeline.data.PC) else null,
               cacheLine.resized,
               mask
             )
+          }
+
           arbitration.isReady := accepted
 
           formal.lsuOnStore(storeStage, address, baseMask.resize(config.isa.xlen / 8 bits), wValue)

@@ -111,13 +111,19 @@ class PointerChasingDmp(
 
   override def notifyLoadRequest(address: UInt, pc: UInt): Unit = {}
 
-  override def notifyLoadResponse(address: UInt, pc: UInt, data: UInt, cacheHit: Boolean): Unit = {
+  override def notifyLoadResponse(
+      address: UInt,
+      pc: UInt,
+      data: UInt,
+      cacheHit: Boolean,
+      tag: UInt
+  ): Unit = {
     if (!cacheHit) {
       updateState(address, data, U(0, depthBits bits))
     }
   }
 
-  override def notifyPrefetchResponse(address: UInt, data: UInt, id: UInt): Unit = {
+  override def notifyPrefetchResponse(address: UInt, data: UInt, id: UInt, tag: UInt): Unit = {
     if (maxRecursionDepth != 0) {
       val depth = prefetchDepths(id)
       val maxRecursionCheck = if (maxRecursionDepth > 0) depth <= maxRecursionDepth else True

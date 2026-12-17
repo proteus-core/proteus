@@ -69,7 +69,7 @@ class MemoryTagger(memoryStart: BigInt, memorySize: BigInt)(implicit context: Co
                 }
               }
             } otherwise {
-              val (valid, rdata) = dbusControl.read(payload.address, dbusInPc)
+              val (valid, rdata, _) = dbusControl.read(payload.address, dbusInPc)
 
               when(valid) {
                 dbusIn.cmd.ready := True
@@ -86,7 +86,7 @@ class MemoryTagger(memoryStart: BigInt, memorySize: BigInt)(implicit context: Co
                 goto(CAP_OP)
               }
             } otherwise {
-              val (valid, rdata) = dbusControl.read(cbusWordAddress, cbusPc)
+              val (valid, rdata, _) = dbusControl.read(cbusWordAddress, cbusPc)
 
               when(valid) {
                 cbusReadWords(cbusWordCtr) := rdata
@@ -116,7 +116,7 @@ class MemoryTagger(memoryStart: BigInt, memorySize: BigInt)(implicit context: Co
               cbusWordCtr.increment()
             }
           } otherwise {
-            val (valid, rdata) = dbusControl.read(cbusWordAddress, cbusPc)
+            val (valid, rdata, _) = dbusControl.read(cbusWordAddress, cbusPc)
 
             when(valid) {
               when(cbusWordCtr.willOverflowIfInc) {

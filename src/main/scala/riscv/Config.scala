@@ -247,6 +247,7 @@ case class MemBusConfig(
     idWidth: Int,
     dataWidth: Int,
     readWrite: Boolean = true,
+    tagBusWidth: Int = 0,
     includePcWire: Boolean = false
 ) {
   def byte2WordAddress(ba: UInt): UInt = ba(dataWidth - 1 downto log2Up(dataWidth / 8))
@@ -262,9 +263,13 @@ sealed abstract class Config(
     val iCaches: Seq[CacheConfig],
     val dCaches: Seq[CacheConfig],
     val stlSpec: Boolean,
-    val extraPlugins: Seq[PluginType],
-    val debug: Boolean
+    val debug: Boolean,
+    val memoryTagger: Boolean = false,
+    val extraPlugins: Seq[PluginType]
 ) {
+  def tagGranularity: Int = 8
+  def tagBusWidth: Int = if (memoryTagger) memBusWidth / tagGranularity else 0
+
   val internalIBusConfig = MemBusConfig(
     addressWidth = isa.xlen,
     idWidth = 2,
@@ -285,6 +290,7 @@ sealed abstract class Config(
     idWidth = idWidth,
     dataWidth = memBusWidth,
     readWrite = false,
+    tagBusWidth = tagBusWidth,
     includePcWire = dCaches.exists(_.prefetcher.requiresPc)
   )
 
@@ -292,13 +298,15 @@ sealed abstract class Config(
     addressWidth = isa.xlen,
     idWidth = idWidth,
     dataWidth = memBusWidth,
+    tagBusWidth = tagBusWidth,
     includePcWire = dCaches.exists(_.prefetcher.requiresPc)
   )
 
   val externalDBusConfig = MemBusConfig(
     addressWidth = isa.xlen,
     idWidth = idWidth,
-    dataWidth = memBusWidth
+    dataWidth = memBusWidth,
+    tagBusWidth = tagBusWidth
   )
 
   override def toString: String =

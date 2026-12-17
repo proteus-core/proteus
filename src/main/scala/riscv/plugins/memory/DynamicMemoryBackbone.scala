@@ -10,6 +10,7 @@ import scala.collection.mutable
 class DynamicMemoryBackbone(implicit config: Config) extends MemoryBackbone with Resettable {
 
   private var activeFlush: Bool = null
+  private val memoryTagging = config.memoryTagger
   private var unifiedInternalDBus: Stream[MemBus] = null
 
   override def build(): Unit = {
@@ -36,6 +37,7 @@ class DynamicMemoryBackbone(implicit config: Config) extends MemoryBackbone with
       unifiedInternalDBus.cmd.write := False
       unifiedInternalDBus.cmd.wdata.assignDontCare()
       unifiedInternalDBus.cmd.wmask.assignDontCare()
+      if (memoryTagging) unifiedInternalDBus.cmd.wuser.assignDontCare()
 
       unifiedInternalDBus.rsp.ready := False
 
@@ -103,6 +105,7 @@ class DynamicMemoryBackbone(implicit config: Config) extends MemoryBackbone with
           fullReadDBusCmd.write := False
           fullReadDBusCmd.wmask.assignDontCare()
           fullReadDBusCmd.wdata.assignDontCare()
+          if (memoryTagging) fullReadDBusCmd.wuser.assignDontCare()
           fullReadDBusCmd.address := internalReadDBus.cmd.address
           if (config.internalDBusConfig.includePcWire) {
             fullReadDBusCmd.pc := internalReadDBus.cmd.pc
@@ -198,6 +201,7 @@ class DynamicMemoryBackbone(implicit config: Config) extends MemoryBackbone with
             unifiedInternalDBus.cmd.write := cmd.write
             unifiedInternalDBus.cmd.wdata := cmd.wdata
             unifiedInternalDBus.cmd.wmask := cmd.wmask
+            if (memoryTagging) unifiedInternalDBus.cmd.wuser := cmd.wuser
             when(!cmd.write) {
               busId2StageIndex(nextId).invalidated := activeFlush
             }
