@@ -610,6 +610,12 @@ trait FenceService {
   def isFence(stage: Stage): Bool
 }
 
+trait PMPService {
+  def isAllowedToRead(addr: UInt): Bool
+  def isAllowedToWrite(addr: UInt): Bool
+  def isAllowedToExecute(addr: UInt): Bool
+}
+
 /** Zkt: instructions whose execution latency does not depend on their operands */
 trait ZktService {
   def isDataIndependent(stage: Stage): Bool
