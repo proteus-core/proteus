@@ -207,6 +207,11 @@ object PluginType {
       new ProSpeCT().asInstanceOf[Plugin[Pipeline]]
     }
   }
+  case object Zkt extends PluginType {
+    override def create(fenceStages: Set[Stage])(implicit config: Config): Plugin[Pipeline] = {
+      new Zkt
+    }
+  }
   case object RegisterFence extends PluginType {
     override def create(fenceStages: Set[Stage])(implicit config: Config): Plugin[Pipeline] = {
       new RegisterFence().asInstanceOf[Plugin[Pipeline]]
@@ -492,6 +497,7 @@ object Config {
               case "PipelineTaintTracking" => PluginType.PipelineTaintTracking
               case "MemoryPartitioning" => PluginType.MemoryPartitioning
               case "ProSpeCT" => PluginType.ProSpeCT
+              case "Zkt" => PluginType.Zkt
               case "RegisterFence" => PluginType.RegisterFence
               case "SecDmp" => PluginType.SecDmp
               case "SelectivePrefetcherDisabling" => PluginType.SelectivePrefetcherDisabling

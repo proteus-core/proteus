@@ -615,3 +615,8 @@ trait PMPService {
   def isAllowedToWrite(addr: UInt): Bool
   def isAllowedToExecute(addr: UInt): Bool
 }
+
+/** Zkt: instructions whose execution latency does not depend on their operands */
+trait ZktService {
+  def isDataIndependent(stage: Stage): Bool
+}
