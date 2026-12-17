@@ -94,6 +94,10 @@ class ReservationStation(
   )
 
   private val robEntryIndex = Reg(UInt(rob.indexBits)).init(0)
+  // ProSpeCT: does the held instruction leak its operands? The Next wire lets the dispatch cycle see
+  // the incoming instruction's value (same pattern as meta.*Next)
+  private val instructionUnsafeNext = Bool()
+  private val instructionUnsafe = RegNext(instructionUnsafeNext).init(False)
 
   private object State extends SpinalEnum {
     val IDLE, WAITING_FOR_ARGS, EXECUTING, BROADCASTING_RESULT = newElement()
@@ -146,6 +150,7 @@ class ReservationStation(
 
     val rs1Tainted = Bool()
     val rs2Tainted = Bool()
+    val currentUnsafe = Bool()
     if (!pipeline.hasService[PipelineTaintService]) {
       rs1Tainted := False
       rs2Tainted := False
@@ -175,6 +180,7 @@ class ReservationStation(
         rs1Tainted := meta.rs1.tainted
         rs2Tainted := meta.rs2.tainted
       }
+      currentUnsafe := instructionUnsafe
     } otherwise {
       currentRs1Prior := meta.rs1.priorInstructionNext
       currentRs2Prior := meta.rs2.priorInstructionNext
@@ -193,6 +199,7 @@ class ReservationStation(
         rs1Tainted := meta.rs1.taintedNext
         rs2Tainted := meta.rs2.taintedNext
       }
+      currentUnsafe := instructionUnsafeNext
     }
 
     pipeline.serviceOption[ControlSpeculationService] foreach { spec =>
@@ -203,7 +210,7 @@ class ReservationStation(
           meta.priorBranch.push(pending.payload)
         } elsewhen (!spec.isSpeculativeCF(cdbMessage.metadata)) {
           meta.priorBranch.setIdle()
-          if (meta.optimizedRegisterFence) {
+          if (meta.optimizedRegisterFence || pipeline.hasService[ProSpeCTService]) {
             when(!currentRs1Prior.valid && !currentRs2Prior.valid) {
               when(state === State.WAITING_FOR_ARGS) {
                 state := State.EXECUTING
@@ -283,7 +290,8 @@ class ReservationStation(
       }
 
       if (pipeline.hasService[ProSpeCTService]) {
-        startExecution := baseCondition && !(branchWaiting.valid && (tnt1 || tnt2)) // TODO: what about load speculation?
+        // only unsafe instructions are blocked: safe ones cannot leak their tainted operands
+        startExecution := baseCondition && !(branchWaiting.valid && (tnt1 || tnt2) && currentUnsafe) // TODO: what about load speculation?
       } else if (pipeline.hasService[RegisterFenceService]) {
         startExecution := baseCondition && !registerFenceWaiting
       } else {
@@ -304,6 +312,7 @@ class ReservationStation(
 
   def build(): Unit = {
     meta.build()
+    instructionUnsafeNext := instructionUnsafe
 
     cdbWaitingNext := cdbWaiting
     dispatchWaitingNext := dispatchWaiting
@@ -505,6 +514,25 @@ class ReservationStation(
       when(robEntryIndex === rob.oldestIndex && state === State.WAITING_FOR_ARGS) {
         stateNext := State.EXECUTING
       }
+      // A branch on an SSB-speculative operand keeps CF_SPECULATIVE and sends no second message
+      // on the CDB, so an instruction waiting on that branch stalls.
+      // Release the waiting instruction once the branch it depends on has retired,
+      // not only when the instruction is the oldest.
+      // The state check is required: in the cycle a new instruction arrives, the registers still
+      // hold the previous instruction's values, and acting on them would drop the new
+      // instruction's ProSpeCT block.
+      if (pipeline.hasService[ProSpeCTService]) {
+        when(
+          state === State.WAITING_FOR_ARGS && meta.priorBranch.valid &&
+            rob.relativeIndexForAbsolute(meta.priorBranch.payload) >=
+            rob.relativeIndexForAbsolute(robEntryIndex)
+        ) {
+          meta.priorBranch.setIdle()
+          when(!meta.rs1.priorInstruction.valid && !meta.rs2.priorInstruction.valid) {
+            stateNext := State.EXECUTING
+          }
+        }
+      }
     }
   }
 
@@ -514,6 +542,15 @@ class ReservationStation(
     val (robIndex, entryMeta) = rob.pushEntry()
 
     robEntryIndex := robIndex
+    if (pipeline.hasService[ProSpeCTService]) {
+      // with Zkt, only instructions that are not data-independent are unsafe
+      // without zkt, all instructions are unsafe
+      val unsafe = pipeline.serviceOption[ZktService] match {
+        case Some(zkt) => !zkt.isDataIndependent(issueStage)
+        case None => True
+      }
+      instructionUnsafeNext := unsafe
+    }
 
     stateNext := State.EXECUTING
     regs.shift := True
@@ -594,6 +631,15 @@ class ReservationStation(
 
     dependencySetup(meta.rs1, entryMeta.rs1Data, pipeline.data.RS1_DATA, pipeline.data.RS1)
     dependencySetup(meta.rs2, entryMeta.rs2Data, pipeline.data.RS2_DATA, pipeline.data.RS2)
+
+    // ProSpeCT: an instruction whose tainted operand is already available at dispatch must also
+    // wait behind an unresolved branch (otherwise it never reaches the check in onCdbMessage)
+    if (pipeline.hasService[ProSpeCTService]) {
+      val taintedAtDispatch = meta.rs1.taintedNext || meta.rs2.taintedNext
+      when(dependentJump.valid && taintedAtDispatch && !speculationResolved) {
+        stateNext := State.WAITING_FOR_ARGS
+      }
+    }
 
     if (dataSpeculationTracking) {
       meta.loadSpeculationNext := entryMeta.rs1Data.updatingInstructionLoadSpeculation || entryMeta.rs2Data.updatingInstructionLoadSpeculation
